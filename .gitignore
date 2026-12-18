@@ -1,0 +1,19 @@
+# secrets and per-board files
+src/config.h
+src/ota_secret.h
+src/ota_public_key.h
+keys/
+*.pem
+*.BEK
+*.bek
+# build output
+.pio/
+managed_components/
+components/
+sdkconfig.*
+!sdkcfg/
+*.bin
+*.elf
+*.map
+*.log
+__pycache__/

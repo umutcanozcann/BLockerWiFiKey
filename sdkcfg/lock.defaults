@@ -1,0 +1,14 @@
+# KILIT ayarlari (yalniz env:s2lock). Bu ayarlarla derlenen onyukleyici ilk acilista sigortalari yakar.
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
+CONFIG_SECURE_FLASH_ENCRYPTION_AES128=y
+CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y
+CONFIG_SECURE_FLASH_CHECK_ENC_EN_IN_APP=y
+# Anahtar deposu (nvs) sifreli; NVS anahtarlari flash sifrelemeyle korunan nvs_key bolumunde
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC=y
+# Cokme dokumu bellekteki anahtari flash'a yazmasin
+CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y
+# Onyukleyici 0x1000-0x8000 araligina sigmali (gunluk acikken 29856 B cikti, sinir 28672 B)
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+CONFIG_BOOTLOADER_LOG_LEVEL=0

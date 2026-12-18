@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22)
+add_compile_options(-w)
+# Arduino cekirdegi ve kutuphaneleri de bu tanimlarla derlenmeli (USB kipi, imzali guncelleme)
+# BEK_CDC=0 ortam degiskeni: COM'suz gunluk yazilim (env s2day). Aksi halde COM'lu servis yazilimi.
+if("$ENV{BEK_CDC}" STREQUAL "0")
+  add_compile_definitions(ARDUINO_USB_MODE=0 ARDUINO_USB_CDC_ON_BOOT=0 BEK_NO_CDC UPDATE_SIGN)
+else()
+  add_compile_definitions(ARDUINO_USB_MODE=0 ARDUINO_USB_CDC_ON_BOOT=1 UPDATE_SIGN)
+endif()
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(bekkey)
