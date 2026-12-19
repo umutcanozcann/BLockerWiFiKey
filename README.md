@@ -315,3 +315,7 @@ A firmware binary built from this repository contains these components. Whoever 
 Copyright (C) 2026 Umut Can ÖZCAN
 
 Licensed under the **Apache License, Version 2.0**; the full text is in [LICENSE](LICENSE). Distributed on an "as is" basis, **without warranties or conditions of any kind**. Burning eFuses is permanent and a mistake can lock you out of a board or delay a boot: use it at your own risk and keep your BitLocker recovery password.
+
+## Trademarks
+
+Microsoft, Windows and BitLocker are trademarks of the Microsoft group of companies. BitLockerWiFiKey is an independent project; it is not affiliated with, sponsored or endorsed by Microsoft. "BitLocker" in the name only describes the Windows feature it works with.
