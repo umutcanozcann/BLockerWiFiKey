@@ -1,4 +1,4 @@
-# BitLockerWiFiKey
+# BLockerWiFiKey
 
 **A BitLocker startup key that only works at home.** An ESP32-S2 board, plugged into the PC, holds the BitLocker startup key file (`.BEK`). It hands the file to the Windows Boot Manager as a USB drive, but only after it has found and joined one specific Wi-Fi network. Away from that network the drive stays empty and the PC asks for the recovery key as usual.
 
@@ -134,8 +134,8 @@ nvs 0x9000/20K · otadata · app0 0x10000/1536K · app1 0x190000/1536K · spiffs
 Requirements: [PlatformIO](https://platformio.org/) with the espressif32 platform, Python, git.
 
 ```powershell
-git clone https://github.com/umutcanozcann/BitLockerWiFiKey
-cd BitLockerWiFiKey
+git clone https://github.com/umutcanozcann/BLockerWiFiKey
+cd BLockerWiFiKey
 copy src\config.example.h src\config.h            # your network
 copy src\ota_secret.example.h src\ota_secret.h    # a long random OTA password
 .\tools\fetch_components.ps1                      # TinyUSB component for the ESP-IDF builds
@@ -318,4 +318,4 @@ Licensed under the **Apache License, Version 2.0**; the full text is in [LICENSE
 
 ## Trademarks
 
-Microsoft, Windows and BitLocker are trademarks of the Microsoft group of companies. BitLockerWiFiKey is an independent project; it is not affiliated with, sponsored or endorsed by Microsoft. "BitLocker" in the name only describes the Windows feature it works with.
+Microsoft, Windows and BitLocker are trademarks of the Microsoft group of companies. BLockerWiFiKey is an independent project; it is not affiliated with, sponsored or endorsed by Microsoft. The project name does not use the BitLocker trademark; "BitLocker" in this text only describes the Windows feature the device works with.
