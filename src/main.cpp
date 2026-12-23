@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Umut Can ÖZCAN
 // ESP32-S2 Wi-Fi Controlled BitLocker Startup Key
-// USB bilesik aygit: CDC (programlama/tanilama) + MSC (sanal FAT16, salt okunur) + HID Boot Keyboard
+// USB bilesik aygit: MSC (sanal FAT16, salt okunur) + HID Boot Keyboard; servis derlemesinde ayrica CDC (tanilama)
 #include <Arduino.h>
 #include <WiFi.h>
 #include <Preferences.h>
@@ -33,7 +35,16 @@
 
 #define BUILD_TAG __DATE__ " " __TIME__
 
-USBMSC MSC;
+static USBMSC *g_msc = nullptr;              // yalniz disk kipinde olusturulur (kurucusu MSC arayuzunu USB'ye ekler)
+#define MSC (*g_msc)
+// Bekleme kipi: disk etkinlestikten SHUTDOWN_AFTER_MEDIA_MS sonra kart kendini yeniden baslatir ve USB'ye yalniz klavye
+// olarak baglanir (disk yok, Wi-Fi kapali, tus gonderilmez). Bu bilgisayar kapaliyken de USB'ye guc verdigi icin derin uyku
+// kullanilamaz (15.12.2026: kapat-ac sonrasi kart uyanmadi). Kart bilgisayarin kapandigini/yeniden basladigini USB'den gorur
+// (askiya alinma ya da yeni baglanti) ve disk kipine doner.
+#define KBD_MODE_MAGIC 0x4B424D31u
+RTC_NOINIT_ATTR static uint32_t g_rtcMode;
+static bool g_kbdMode = false;
+static volatile uint32_t g_kbdStarted = 0, g_kbdSuspendAt = 0;
 USBHIDKeyboard Keyboard;
 Preferences prefs;
 
@@ -139,6 +150,14 @@ static int32_t onWrite(uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t 
 static bool onStartStop(uint8_t power_condition, bool start, bool load_eject) { return true; }
 
 static void usbEvent(void *arg, esp_event_base_t base, int32_t id, void *data) {
+  if (g_kbdMode) {
+    if (base == ARDUINO_USB_EVENTS) {
+      if (id == ARDUINO_USB_STARTED_EVENT) { g_kbdStarted = g_kbdStarted + 1; g_kbdSuspendAt = 0; }
+      else if (id == ARDUINO_USB_SUSPEND_EVENT) g_kbdSuspendAt = millis() | 1;
+      else if (id == ARDUINO_USB_RESUME_EVENT) g_kbdSuspendAt = 0;
+    }
+    return;
+  }
   if (base == ARDUINO_USB_EVENTS) { g_usbEvtMask |= (1u << id); if (id == ARDUINO_USB_STARTED_EVENT) { if (g_osCarry) { g_osCarry = false; setOsSeen(true); } else setOsSeen(false); g_mountGen = g_mountGen + 1; } }
   else if (base == ARDUINO_USB_HID_EVENTS && id == ARDUINO_USB_HID_SET_PROTOCOL_EVENT)
     g_setProtoEvt = ((arduino_usb_hid_event_data_t *)data)->set_protocol.protocol;
@@ -321,7 +340,7 @@ static void usbTask() {
   // Acilis oncesi = bagli, askida degil ve bu baglantida isletim sistemi imzasi (MODE SENSE) gorulmedi
   bool preboot = mounted && !tud_suspended() && !g_osSeen;
   static uint32_t lastGen = 0;
-  if (g_mountGen != lastGen) { lastGen = g_mountGen; if (g_preboot) { g_preboot = false; logf("ACILIS OTURUMU bitti (yeniden baglanti, anahtar_okundu=%d enter=%lu)", (int)g_sessionKeyRead, (unsigned long)g_enterCount); } }
+  if (g_mountGen != lastGen) { lastGen = g_mountGen; g_mediaFirstAt = now; g_shutdownDue = false;   /* bekleme suresi her yeni USB baglantisinda (bilgisayar acilisi) yeniden baslar */ if (g_preboot) { g_preboot = false; logf("ACILIS OTURUMU bitti (yeniden baglanti, anahtar_okundu=%d enter=%lu)", (int)g_sessionKeyRead, (unsigned long)g_enterCount); } }
 
   if (preboot != g_preboot) {
     g_preboot = preboot;
@@ -365,24 +384,22 @@ static void usbTask() {
     if (wantMedia && !g_mediaEver) { g_mediaEver = true; g_mediaFirstAt = now; }
   }
 
-  // Disk ilk etkinlestikten SHUTDOWN_AFTER_MEDIA_MS sonra kart USB'den tumuyle cikar ve kapanir (derin uyku, uyanma kaynagi yok).
-  // Yalniz isletim sistemi gorulduyse: bilgisayar kapali/acilis ekranindayken kapanmak bir sonraki acilisi anahtarsiz birakir.
-  // Kart ancak gucu kesilip yeniden verilince (soguk acilis, cek-tak) acilir. Yalniz COM'suz gunluk yazilimda.
+  // Son USB baglantisindan SHUTDOWN_AFTER_MEDIA_MS sonra kart bekleme kipine gecer (yeniden baslar; USB'de yalniz klavye).
+  // Yalniz isletim sistemi gorulduyse: acilis ekranindayken gecmek o acilisi anahtarsiz birakir. Yalniz COM'suz gunluk yazilimda.
 #if SHUTDOWN_AFTER_MEDIA_MS && !ARDUINO_USB_CDC_ON_BOOT
   if (g_mediaEver && !g_shutdownDue && now - g_mediaFirstAt >= SHUTDOWN_AFTER_MEDIA_MS) g_shutdownDue = true;
   if (g_shutdownDue && g_osSeen && !g_otaBusy) {
-    logf("KAPANIYOR: disk etkinlesmesinden %lu ms sonra (anahtar_okundu=%d cikarildi=%d enter=%lu)", (unsigned long)(now - g_mediaFirstAt),
+    logf("BEKLEMEYE GECIYOR: disk etkinlesmesinden %lu ms sonra (anahtar_okundu=%d cikarildi=%d enter=%lu)", (unsigned long)(now - g_mediaFirstAt),
          (int)g_keyEverRead, (int)g_ejected, (unsigned long)g_enterCount);
     ReleaseAllKeys();
     g_authorized = false; g_mediaOn = false; MSC.mediaPresent(false);
     vdisk::clear();                              // anahtar RAM'den silinir
     ArduinoOTA.end();
     WiFi.disconnect(true); WiFi.mode(WIFI_OFF);
-    delay(200);
-    tud_disconnect();                            // USB'den tumuyle cik (disk + klavye)
-    delay(500);
     digitalWrite(LED_PIN, LOW);
-    esp_deep_sleep_start();                      // uyanma kaynagi tanimli degil: guc kesilene kadar kapali
+    g_rtcMode = KBD_MODE_MAGIC;                  // yeniden baslayinca bekleme kipi (yalniz klavye)
+    delay(200);
+    ESP.restart();
   }
 #endif
 
@@ -527,9 +544,31 @@ static void serialTask() {
   }
 }
 
+// ---------- bekleme kipi ----------
+static void toDiskMode(const char *why) {
+  logf("BEKLEME bitti: disk kipine donuluyor (%s, baglanti=%lu)", why, (unsigned long)g_kbdStarted);
+  g_rtcMode = 0; g_rtcOsCarry = 0;               // disk kipi sifirdan baslar: isletim sistemi MODE SENSE ile yeniden taninir
+  delay(100);
+  ESP.restart();
+}
+static void kbdTask() {
+  uint32_t now = millis(), n = g_kbdStarted, s = g_kbdSuspendAt;
+#ifdef KBD_TEST_RETURN_MS
+  if (now > KBD_TEST_RETURN_MS) toDiskMode("SINAMA suresi");
+#endif
+  if (n >= 2) toDiskMode("yeni USB baglantisi");                       // bilgisayar yeniden basladi
+  if (n == 0 && now > KBD_NO_MOUNT_MS) toDiskMode("USB baglantisi yok"); // gecis sirasinda bilgisayar kapandi
+  if (n >= 1 && s && now - s > KBD_SUSPEND_MS) toDiskMode("USB askida"); // bilgisayar kapandi ya da uyudu
+}
+
 // ---------- kurulum ----------
 void setup() {
   pinMode(LED_PIN, OUTPUT);
+  g_kbdMode = (esp_reset_reason() == ESP_RST_SW && g_rtcMode == KBD_MODE_MAGIC);
+  g_rtcMode = 0;                                 // cokme/beklenmeyen sifirlamada disk kipine donulur
+#if ARDUINO_USB_CDC_ON_BOOT
+  g_kbdMode = false;
+#endif
   LittleFS.begin(true);
   prefs.begin("sys", false);
   g_bootNo = prefs.getULong("boot", 0) + 1;
@@ -538,9 +577,23 @@ void setup() {
 
   g_haveBssid = strlen(TARGET_BSSID) > 0 && parseBssid(TARGET_BSSID, g_bssid);
 
+  if (g_kbdMode) {
+    g_osSeen = true;                             // bu kipte tus gonderen kod hic calismaz
+    Keyboard.begin();
+    USB.onEvent(usbEvent);
+    USB.productName(USB_PRODUCT);
+    USB.manufacturerName(USB_MANUFACTURER);
+    USB.PID(0x80C4);                             // yalniz klavye: ayri aygit kimligi
+    USB.begin();
+    WiFi.mode(WIFI_OFF);
+    digitalWrite(LED_PIN, LOW);
+    logf("BEKLEME KIPI: yalniz klavye, disk ve Wi-Fi kapali (derleme=\"%s\")", BUILD_TAG);
+    return;
+  }
+  g_msc = new USBMSC();
+
   if (esp_reset_reason() != ESP_RST_POWERON && g_rtcOsCarry == OS_CARRY_MAGIC) { g_osCarry = true; g_osSeen = true; }
   else g_rtcOsCarry = 0;
-
   MSC.vendorID("ESP32S2");
   MSC.productID("BEK Key");
   MSC.productRevision("1.0");
@@ -554,8 +607,8 @@ void setup() {
   Keyboard.begin();
   USB.onEvent(usbEvent);
   Keyboard.onEvent(usbEvent);
-  USB.productName("ESP32-S2 BEK Key");
-  USB.manufacturerName("Hope");
+  USB.productName(USB_PRODUCT);
+  USB.manufacturerName(USB_MANUFACTURER);
 #if !ARDUINO_USB_CDC_ON_BOOT
   USB.PID(0x80C3);                           // COM'suz gunluk yazilim: arayuz dizilimi farkli, Windows ayri aygit olarak tanisin
 #endif
@@ -577,6 +630,7 @@ void setup() {
 }
 
 void loop() {
+  if (g_kbdMode) { kbdTask(); delay(20); return; }
   wifiTask();
   otaTask();
   usbTask();

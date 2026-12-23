@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Umut Can ÖZCAN
 # Update the board over Wi-Fi: python ota.py <board_ip> [--key private_key.pem | --unsigned] [firmware.bin]
 # Signs the firmware with keys/ota_private_key.pem and reads the password from src/ota_secret.h (never printed).
 # The board connects back to the PC on TCP 43210: the firewall must allow it.
@@ -23,7 +25,7 @@ def main():
         print("kullanim: python ota.py <kart_ip> [--key ozel.pem | --unsigned] [firmware.bin]")
         return 2
     ip = a[0]
-    fw = a[1] if len(a) > 1 else os.path.join(PROJ, ".pio", "build", "s2", "firmware.bin")
+    fw = a[1] if len(a) > 1 else os.path.join(PROJ, ".pio", "build", "s2day", "firmware.bin")
     if not unsigned:
         out = os.path.splitext(fw)[0] + "_signed.bin"
         r = subprocess.run([sys.executable, SIGNER, "--bin", fw, "--key", key, "--out", out], capture_output=True, text=True)

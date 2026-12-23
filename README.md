@@ -74,9 +74,12 @@ ENTER is sent only during a pre-boot session in which the key file has not been 
 ### After the key was read
 
 * **Eject:** 20 s after the key file was last read (`EJECT_AFTER_READ_MS`), the drive reports "medium not present". The USB connection stays; Windows shows an empty removable drive. The drive comes back by itself on the next boot.
-* **Power down:** 5 minutes after the drive first became ready (`SHUTDOWN_AFTER_MEDIA_MS`), and only once Windows was seen, the daily firmware wipes the key from RAM, turns Wi-Fi off, leaves USB and goes into deep sleep with no wake-up source. It comes back only when its power is cut and restored (cold boot, or unplug and replug). A dark board, absent from USB and the network, is the normal state.
-  * The Windows condition is there because powering down at the boot screen would leave the next boot without a key.
-  * The first 5 minutes after a power-up are the maintenance window for an OTA update; the board does not power down during an update.
+* **Standby:** 5 minutes after the last USB connection (`SHUTDOWN_AFTER_MEDIA_MS`), and only once Windows was seen, the daily firmware wipes the key from RAM, turns Wi-Fi off and restarts as a **plain USB keyboard**: no drive, no network, LED off, and the code that presses keys does not run.
+  * It goes back to drive mode when USB has been suspended for 3 s (the PC shut down or went to sleep), when a second USB connection arrives (the PC restarted), or when no USB connection came within 15 s. A power-up always starts in drive mode.
+  * The Windows condition is there because standby at the boot screen would leave that boot without a key.
+  * The first 5 minutes after the PC boots or the board is plugged in are the maintenance window for an OTA update; the board does not go to standby during an update.
+  * In standby the board stays listed as a keyboard in Device Manager. After a wake from sleep the drive is expected to show up again for a few minutes (by design, not tested).
+  * Up to 20 December 2026 the board went into deep sleep instead and needed its power cut to come back. On a PC that keeps USB powered while it is off, it did not wake up for the next boot and gave no key. **If you built that version, update.**
 
 ---
 
@@ -169,7 +172,7 @@ Remove-Item Env:BEK_CDC; python -m platformio run -e s2enc   # service firmware
 
 ## Configuration
 
-Everything is in `src/config.h` (copied from [`src/config.example.h`](src/config.example.h)): network, BSSID, password, authentication mode, timings and the eject and power-down times. `config.h` and `ota_secret.h` are ignored by git; never commit them, and never publish a built `.bin`: the network name, Wi-Fi password and OTA password are compiled into it.
+Everything is in `src/config.h` (copied from [`src/config.example.h`](src/config.example.h)): network, BSSID, password, authentication mode, timings and the eject and standby times. `config.h` and `ota_secret.h` are ignored by git; never commit them, and never publish a built `.bin`: the network name, Wi-Fi password and OTA password are compiled into it.
 
 ---
 
@@ -226,9 +229,9 @@ python tools\ota.py <board IP> .pio\build\s2day\firmware.bin
 
 | | Daily (`s2day`) | Service (`s2enc`) |
 |---|---|---|
-| USB | drive + keyboard (PID 0x80C3) | drive + keyboard + serial port (PID 0x80C2) |
+| USB | drive + keyboard (PID 0x80C3); in standby keyboard only (PID 0x80C4) | drive + keyboard + serial port (PID 0x80C2) |
 | Serial commands | none | yes |
-| Powers down after 5 min | yes | no |
+| Standby after 5 min | yes | no |
 
 Maintenance: load the service firmware by OTA → do the work (`bk.py COMx LOG`, …) → load the daily firmware again. The log (LittleFS) is shared, so the service firmware reads what the daily one wrote. Without a serial port, find the board's IP from its MAC (`arp -a`).
 
@@ -259,7 +262,8 @@ All on the author's board and PC, Windows 11, December 2026.
 * **Boot Manager read the `.BEK` from the board** and the PC booted.
 * **Cold boot after a power cut** (encrypted board, network coming up late): USB at 11 s, four ENTERs while there was no network (41/78/115/152 s), network at 179 s, ENTER at 181 s, key read at 198 s, Windows at 213 s, with no one at the keyboard.
 * **Eject:** key read at 43.6 s → Windows took over at 57.5 s → "Windows seen" at 57.9 s → drive ejected at 63.6 s, exactly 20.0 s after the read.
-* **Power down:** about 5.6 minutes after an OTA the board was gone from the network and from USB.
+* **Standby:** 5 minutes after the connection the board changed to keyboard only (PID 0x80C4) and left the network; it then stayed in standby for 56 minutes until the PC was restarted.
+* **Windows "Restart" from standby:** the board saw USB suspend and went back to drive mode. From the board's log for that boot: network verified at 7.0 s, ENTER at 24.4 s, key read at 40.2 s, Windows seen at 58.9 s, drive ejected at 60.2 s, no ENTER under Windows.
 * **Updates:** unsigned and wrongly signed images rejected; consecutive signed updates alternated app0/app1; a firmware that did not confirm itself rolled back to the previous slot after a restart; a wrong OTA password was rejected.
 * **No ENTER under Windows:** in every run the ENTER count under Windows stayed 0. One bug of this kind was found and fixed: after a software restart the board took a running Windows for pre-boot and sent six ENTERs. The "Windows seen" flag now survives restarts.
 
@@ -267,8 +271,7 @@ All on the author's board and PC, Windows 11, December 2026.
 
 ## Not verified
 
-* Whether Windows "Restart" cuts USB power. If it does not, the board stays powered down; BitLocker finds no key and gets no ENTER, so the board needs a replug (or the key from elsewhere).
-* Shutdown + power-on, Fast Startup and resume from hibernation.
+* With the standby firmware: shutdown + power-on, sleep and wake, Fast Startup and resume from hibernation. Windows "Restart" was tested once.
 * A restart of the board in the middle of the BitLocker screen (for example an OTA at that moment).
 * The drive coming back after an eject without a power cut.
 * The crash/watchdog path for the "Windows seen" flag.
@@ -314,7 +317,13 @@ A firmware binary built from this repository contains these components. Whoever 
 
 Copyright (C) 2026 Umut Can ÖZCAN
 
-Licensed under the **Apache License, Version 2.0**; the full text is in [LICENSE](LICENSE). Distributed on an "as is" basis, **without warranties or conditions of any kind**. Burning eFuses is permanent and a mistake can lock you out of a board or delay a boot: use it at your own risk and keep your BitLocker recovery password.
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation, either **version 3** of the License, or (at your option) any later version. The full text is in [LICENSE](LICENSE).
+
+It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. Burning eFuses is permanent and a mistake can lock you out of a board or delay a boot: use it at your own risk and keep your BitLocker recovery password.
+
+Versions up to 20 December 2026 (commit `3a132b8`) were published under the Apache License 2.0.
+
+`sdkcfg/stock_sdkconfig` is a copy of the configuration file generated by Espressif's Arduino library builder.
 
 ## Trademarks
 

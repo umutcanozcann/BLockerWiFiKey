@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Umut Can ÖZCAN
 """BEK-key kartina seri komut gonderir.
   python bk.py COM5 STATUS | LOG | CLRLOG | "FORCE 1" | WIPE | REBOOT
   python bk.py COM5 PROVFILE <dosya>     dosyayi (adi korunarak) karta yazar; icerik ekrana basilmaz

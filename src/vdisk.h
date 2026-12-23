@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Umut Can ÖZCAN
 // Sanal salt-okunur FAT16 disk: sektorler istek aninda uretilir, tek dosya icerir.
 #pragma once
 #include <Arduino.h>

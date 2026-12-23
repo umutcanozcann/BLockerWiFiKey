@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Umut Can ÖZCAN
 // ESP32-S2 Wi-Fi controlled BitLocker startup key - configuration
 // Copy this file to config.h and fill in your own network. config.h is ignored by git.
 #pragma once
@@ -38,6 +40,8 @@
 #define MAX_NAME_LEN   100u
 
 #define LED_PIN 15
+#define USB_MANUFACTURER "HopeTech"
+#define USB_PRODUCT      "ESP32-S2 BEK Key"
 
 // --- Update over Wi-Fi (password: ota_secret.h) ---
 #define OTA_PORT 3232
@@ -45,8 +49,13 @@
 // The disk is ejected (medium not present) this many ms after the key file was read; 0 = off
 #define EJECT_AFTER_READ_MS 20000
 
-// This many ms after the disk first became ready (and once the OS was seen) the board leaves USB and powers down; 0 = off
+// This many ms after the last USB connection (the PC booting), and once the OS was seen, the board goes to standby
+// (only a keyboard on USB; no disk, Wi-Fi off); 0 = off. This is also the update window.
 #ifndef SHUTDOWN_AFTER_MEDIA_MS
 #define SHUTDOWN_AFTER_MEDIA_MS 300000
 #endif
-static_assert(SHUTDOWN_AFTER_MEDIA_MS == 0 || SHUTDOWN_AFTER_MEDIA_MS >= 120000, "shutdown time cannot be shorter than an OTA: a locked board could not be fixed");
+static_assert(SHUTDOWN_AFTER_MEDIA_MS == 0 || SHUTDOWN_AFTER_MEDIA_MS >= 120000, "standby delay cannot be shorter than an OTA: a locked board could not be fixed");
+
+// Standby: back to disk mode when USB has been suspended this long, or when no USB connection came within this time
+#define KBD_SUSPEND_MS 3000
+#define KBD_NO_MOUNT_MS 15000

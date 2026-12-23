@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Umut Can ÖZCAN
 """ESP32 Arduino cekirdegine BEKKEY yamalarini uygular (ozgun dosyalar .orig olarak saklanir).
   1) USBMSC.cpp: ortam yokken READ10/WRITE10 -> sense 02/3A/00 + hata (cevapsiz kalmaz)
   2) USBMSC.cpp / USBHID.cpp: host isteklerini sayan bek_hook() cagrilari (zayif tanim; main.cpp guclusunu verir)
